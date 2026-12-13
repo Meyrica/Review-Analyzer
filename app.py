@@ -1,5 +1,6 @@
 import base64
 import math
+import re
 from pathlib import Path
 
 import joblib
@@ -11,7 +12,13 @@ import streamlit.components.v1 as components
 from preprocessing import preprocessing_teks
 
 # Butuh Streamlit >= 1.39  ->  pip install -U streamlit
-# Jalankan: streamlit run app_lengkap.py
+# Jalankan: streamlit run app.py
+#
+# Struktur folder:
+#   app.py            -> backend (logika, model, prediksi, alur halaman)
+#   page.html         -> frontend (CSS + template HTML)
+#   preprocessing.py
+#   assets/  models/  data/
 
 
 st.set_page_config(
@@ -24,6 +31,8 @@ st.set_page_config(
 BASE_DIR = Path(__file__).resolve().parent
 ASSET_DIR = BASE_DIR / "assets"
 MODEL_DIR = BASE_DIR / "models"
+DATA_DIR = BASE_DIR / "data"
+PAGE_FILE = BASE_DIR / "page.html"
 
 # Warna diambil dari desain
 MERAH = "#ef3b3b"
@@ -40,365 +49,57 @@ for _k in ("hasil_manual", "hasil_csv", "pesan", "scroll_ke_analisis"):
 if "ver_upload" not in st.session_state:
     st.session_state.ver_upload = 0
 
-# =========================================================
-# CSS BAGIAN ATAS (Header, Hero, Distribusi)
-# =========================================================
-
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
-
-#MainMenu, footer { visibility: hidden; }
-header[data-testid="stHeader"] { display: none; }
-html { scroll-behavior: smooth; }
-
-.stApp, .stApp p, .stApp button, .stApp div[data-testid="stMarkdownContainer"] {
-    font-family: 'Poppins', sans-serif !important;
-}
-.stApp { background: #fdfcfa; color: #414141; }
-
-/* lebar konten 1266px (89px -> 1354px pada layar 1440px) */
-.block-container {
-    max-width: 1266px !important;
-    padding: 0 0 120px 0 !important;
-}
-
-/* semua jarak diatur manual */
-.stApp [data-testid="stVerticalBlock"],
-.stApp [data-testid="stHorizontalBlock"] { gap: 0 !important; }
-.stApp [data-testid="stMarkdownContainer"] p { margin: 0; }
-
-/* hilangkan margin negatif bawaan Streamlit pada teks yang diberi class fx */
-[data-testid="stElementContainer"]:has(.fx),
-[data-testid="stMarkdown"]:has(.fx),
-[data-testid="stMarkdownContainer"]:has(.fx) { margin-bottom: 0 !important; }
-
-.hijau { color: #45b72a; }
-
-/* ---------- HEADER ---------- */
-.hdr {
-    position: relative;
-    width: 100vw;
-    margin-left: calc(50% - 50vw);
-    height: 72px;
-    background: #ffffff;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.28);
-    margin-bottom: 77px;
-}
-.hdr-logos {
-    position: absolute;
-    left: calc(50vw - 603px);
-    top: 0;
-    height: 72px;
-    display: flex;
-    align-items: center;
-    gap: 27px;
-}
-.hdr-logos img { height: 48px; display: block; }
-.hdr-logos img.logo-kedua { height: 43px; }
-.hdr-logos .logo-fallback {
-    width: 48px; height: 48px; background: #e6e6e6; color: #999; font-size: 10px;
-    display: flex; align-items: center; justify-content: center;
-}
-.hdr-title {
-    font-size: 24px; font-weight: 600; color: #414141;
-    white-space: nowrap; margin-left: 7px;
-}
-.hdr-cta {
-    position: absolute;
-    right: calc(50vw - 581px);
-    top: 20px;
-    height: 32px;
-    padding: 0 13px;
-    box-sizing: border-box;
-    display: flex; align-items: center; gap: 7px;
-    background: #45b72a;
-    color: #ffffff !important;
-    border-radius: 8px;
-    font-size: 13px; font-weight: 500;
-    text-decoration: none !important;
-}
-.hdr-cta:hover { background: #3ca323; }
-
-/* ---------- BARIS ATAS ---------- */
-.st-key-top_row { padding: 0 78px 0 28px; }
-
-/* ---------- KARTU HERO ---------- */
-.st-key-hero_card {
-    box-sizing: border-box;
-    border: 1px solid #7a7a7a;
-    border-radius: 28px;
-    background: #ffffff;
-    padding: 42px 27px 56px 43px;
-    min-height: 497px;
-}
-.hero-dots { display: flex; gap: 20px; margin-bottom: 22px; }
-.hero-dots span { width: 27px; height: 27px; border-radius: 50%; display: block; }
-.hero-title {
-    font-size: 40px; font-weight: 600; line-height: 60px; color: #414141;
-}
-.hero-desc {
-    font-size: 12px; line-height: 18px; color: #2b2b2b; margin-top: 25px;
-}
-.st-key-hero_button button {
-    width: 144px; height: 31px; min-height: 0 !important;
-    padding: 0 !important; border: none !important; border-radius: 6px !important;
-    background: #45b72a !important; color: #ffffff !important;
-    font-size: 13px !important; font-weight: 400 !important;
-}
-.st-key-hero_button button p { font-size: 13px !important; color: #ffffff !important; }
-.st-key-hero_button button:hover { background: #3ca323 !important; }
-.st-key-hero_button { margin-left: 7px; }
-
-.stats { display: flex; gap: 44px; margin-top: 43px; }
-.stat { text-align: center; }
-.stat-num { font-size: 32px; font-weight: 600; line-height: 42px; color: #45b72a; }
-.stat-lbl { font-size: 12px; line-height: 18px; color: #2b2b2b; margin-top: 4px; }
-
-.st-key-hero_img { margin-top: 11px; }
-.st-key-hero_card [data-testid="stImage"] { width: 330px; }
-.st-key-hero_card [data-testid="stImage"] img {
-    width: 330px !important; height: 387px; object-fit: cover;
-    border-radius: 27px; display: block;
-}
-.hero-img-fallback {
-    width: 330px; height: 387px; border-radius: 27px; background: #dfeaf2;
-    display: flex; align-items: center; justify-content: center;
-    color: #888; font-size: 12px; text-align: center;
-}
-
-/* ---------- DISTRIBUSI ---------- */
-.st-key-chart_col { margin-top: -21px; }
-.dist-label {
-    font-size: 12px; font-weight: 600; line-height: 18px;
-    color: #3f3f3f; margin: 9px 0 3px 5px;
-}
-.pill {
-    position: relative; box-sizing: border-box; height: 19px;
-    border: 1px solid #666; border-radius: 20px; background: #fff;
-    overflow: hidden;
-}
-.pill-fill { height: 100%; border-radius: 20px; }
-.pill-text {
-    position: absolute; right: 12px; top: 0; line-height: 17px;
-    font-size: 11px; font-weight: 600; color: #222;
-}
-</style>
-""", unsafe_allow_html=True)
 
 # =========================================================
-# CSS BAGIAN BAWAH (Analisis Ulasan, Hasil)
+# PEMUAT FRONTEND (page.html)
 # =========================================================
+# page.html adalah file HTML biasa (ada <head> berisi CSS dan <body>).
+# Potongan HTML yang dipakai app.py ada di <template id="nama">...</template>.
+# Penanda {{variabel}} di dalam potongan diganti lewat tpl().
 
-st.markdown("""
-<style>
-.stApp textarea, .stApp label, .stApp div[data-baseweb="select"] {
-    font-family: 'Poppins', sans-serif !important;
-}
+RAW_SECTION = ("scroll_js",)   # potongan ini dipakai apa adanya (tidak dirapikan)
 
-/* ---------- JUDUL SECTION ---------- */
-.sec-head { text-align: center; margin-top: 54px; }
-.sec-pill {
-    display: inline-flex; align-items: center; justify-content: center;
-    height: 32px; padding: 0 24px; box-sizing: border-box;
-    background: #d5f5cd; color: #2f7d1f;
-    border-radius: 8px; font-size: 13px; font-weight: 500;
-}
-.sec-title {
-    font-size: 40px; font-weight: 600; line-height: 60px;
-    color: #414141; margin-top: 9px;
-}
-.sec-desc { font-size: 12px; line-height: 18px; color: #2b2b2b; margin: 5px 0 13px; }
 
-.small-label { font-size: 13px; color: #333; line-height: 18px; }
+def _muat_page():
+    if not PAGE_FILE.exists():
+        st.error(f"File frontend tidak ditemukan: {PAGE_FILE}")
+        st.stop()
+    raw = PAGE_FILE.read_text(encoding="utf-8")
+    hasil = {}
+    css = re.search(r"<style>.*?</style>", raw, flags=re.S)
+    if css is None:
+        st.error("page.html tidak punya blok <style> di <head>.")
+        st.stop()
+    hasil["css"] = css.group(0)
+    for nama, isi in re.findall(r'<template id="(\w+)">(.*?)</template>', raw, flags=re.S):
+        isi = isi.strip()
+        if nama not in RAW_SECTION:
+            # rapikan jadi satu baris supaya tidak dianggap blok kode oleh markdown
+            isi = " ".join(b.strip() for b in isi.splitlines() if b.strip())
+        hasil[nama] = isi
+    return hasil
 
-/* ---------- KARTU INPUT ---------- */
-.st-key-input_card {
-    box-sizing: border-box; background: #fff; border-radius: 28px;
-    box-shadow: 0 3px 6px rgba(0,0,0,0.25);
-    padding: 20px 23px 58px 71px; min-height: 382px;
-}
 
-/* ---------- KOTAK ULASAN ---------- */
-.st-key-input_box {
-    position: relative; box-sizing: border-box; height: 161px;
-    background: #fff; border: 1px solid #444; border-radius: 4px;
-}
-.st-key-input_box [data-baseweb="textarea"],
-.st-key-input_box [data-baseweb="base-input"] {
-    background: transparent !important; border: none !important; box-shadow: none !important;
-}
-.st-key-input_box textarea {
-    background: transparent !important; color: #333 !important; font-size: 13px;
-    height: 159px !important; min-height: 159px; padding: 14px 12px; resize: none;
-}
-.st-key-input_box textarea::placeholder { color: #aaa !important; opacity: 1; }
+HALAMAN = _muat_page()
 
-/* ---------- TOMBOL UPLOAD CSV (di tengah kotak) ---------- */
-[class*="st-key-file_csv"] {
-    position: absolute !important; left: calc(50% + 20px); top: 43px;
-    transform: translateX(-50%); width: 181px; z-index: 5;
-}
-[class*="st-key-file_csv"] label { display: none; }
-[class*="st-key-file_csv"] [data-testid="stFileUploaderDropzone"] {
-    position: relative; background: #f6f6f6; border: none; border-radius: 14px;
-    height: 78px; padding: 0; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 8px;
-}
-[class*="st-key-file_csv"] [data-testid="stFileUploaderDropzoneInstructions"] { display: none; }
-[class*="st-key-file_csv"] [data-testid="stFileUploaderDropzone"] button {
-    position: absolute; inset: 0; width: 100%; height: 100%;
-    opacity: 0; z-index: 2; cursor: pointer;
-}
-[class*="st-key-file_csv"] [data-testid="stFileUploaderDropzone"]::before {
-    content: ""; width: 24px; height: 20px;
-    background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='20' viewBox='0 0 24 20' fill='none' stroke='%23777' stroke-width='2'><path d='M12 14V3M7 8l5-5 5 5M3 12v6h18v-6'/></svg>") no-repeat center;
-}
-[class*="st-key-file_csv"] [data-testid="stFileUploaderDropzone"]::after {
-    content: "upload file csv"; font-size: 11px; color: #aaa;
-}
-[class*="st-key-file_csv"] [data-testid="stFileUploaderFile"] {
-    font-size: 11px; background: #fff; border-radius: 8px; margin-top: 6px;
-}
 
-/* ---------- TOMBOL ANALISIS ---------- */
-.st-key-analisis_button button {
-    background: #ef3b3b !important; color: #fff !important; border: none !important;
-    border-radius: 4px !important; width: 103px; height: 31px;
-    min-height: 0 !important; padding: 0 !important;
-}
-.st-key-analisis_button button p { font-size: 11px !important; color: #fff !important; }
-.st-key-analisis_button button:hover { background: #d62f2f !important; }
+def tpl(nama, **nilai):
+    """Ambil template dari page.html lalu ganti {{variabel}} dengan nilainya."""
+    if nama not in HALAMAN:
+        raise KeyError(f"Section '{nama}' tidak ada di page.html")
+    html = HALAMAN[nama]
+    for k, v in nilai.items():
+        html = html.replace("{{" + k + "}}", str(v))
+    return html
 
-/* ---------- TOMBOL RESET (hijau) ---------- */
-.st-key-reset_button button {
-    background: #45b72a !important; color: #fff !important; border: none !important;
-    border-radius: 4px !important; width: 47px; height: 31px;
-    min-height: 0 !important; padding: 0 !important;
-}
-.st-key-reset_button button p { font-size: 11px !important; color: #fff !important; }
-.st-key-reset_button button:hover { background: #3ca323 !important; }
 
-/* ---------- KARTU HASIL ---------- */
-.st-key-result_card {
-    box-sizing: border-box; background: #fff; border-radius: 28px;
-    box-shadow: 0 3px 6px rgba(0,0,0,0.25);
-    padding: 22px 60px 40px 60px; min-height: 382px;
-}
-.result-heading {
-    font-size: 30px; font-weight: 500; line-height: 45px;
-    text-align: center; color: #414141; margin-bottom: 27px;
-}
-.result-sentiment {
-    font-size: 24px; font-weight: 600; line-height: 36px;
-    text-align: center; color: #414141; margin-bottom: 21px;
-}
-.confidence-heading {
-    font-size: 24px; line-height: 36px; text-align: center; color: #414141; margin-top: 57px;
-}
-.confidence-number {
-    font-size: 40px; font-weight: 500; line-height: 60px;
-    text-align: center; color: #000; margin-top: 16px;
-}
-.result-placeholder { color: #999; font-size: 13px; text-align: center; padding-top: 90px; }
+def tampil(nama, **nilai):
+    """Render template ke halaman."""
+    st.markdown(tpl(nama, **nilai), unsafe_allow_html=True)
 
-/* ===== PAKSA TERANG (menimpa dark mode Streamlit) ===== */
-html, .stApp { color-scheme: light !important; }
 
-/* Kotak ketik ulasan: semua lapisan transparan, kotak luar yang putih */
-[data-testid="stTextArea"],
-[data-testid="stTextArea"] * {
-    background: transparent !important;
-    box-shadow: none !important;
-    border-color: transparent !important;
-    color: #333 !important;
-}
-[data-testid="stTextArea"] textarea::placeholder { color: #aaa !important; opacity: 1; }
-.st-key-input_box { background: #fff !important; border: 1px solid #444 !important; }
-
-/* ===== DROPDOWN BAHASA ===== */
-.st-key-pilihan_bahasa {
-    position: relative; box-sizing: border-box; width: 185px; height: 26px; margin-top: 6px;
-    border: 1px solid #444; overflow: hidden; border-radius: 4px; background: #fff !important;
-    display: flex; align-items: center; padding-left: 12px !important;
-}
-.st-key-pilihan_bahasa *, [data-testid="stSelectbox"] * {
-    background-color: #fff !important;
-    color: #333 !important;
-    border-color: transparent !important;
-    box-shadow: none !important;
-    min-height: 0 !important;
-    padding-top: 0 !important; padding-bottom: 0 !important;
-    margin-top: 0 !important; margin-bottom: 0 !important;
-    font-size: 13px !important; line-height: 24px !important;
-    height: auto !important;
-    max-height: 24px !important;
-    align-items: center !important;
-}
-.st-key-pilihan_bahasa [data-testid="stWidgetLabel"] { display: none !important; }
-.st-key-pilihan_bahasa svg, [data-testid="stSelectbox"] svg { display: none !important; }
-.st-key-pilihan_bahasa::after {
-    content: ""; position: absolute; right: 36px; top: 9px; pointer-events: none;
-    border-left: 5px solid transparent; border-right: 5px solid transparent;
-    border-top: 7px solid #000;
-}
-.st-key-pilihan_bahasa > *, .st-key-pilihan_bahasa [data-testid="stSelectbox"] { width: 100% !important; }
-.st-key-pilihan_bahasa input { padding: 0 !important; }
-
-/* Daftar pilihan saat dropdown dibuka */
-div[data-baseweb="popover"], div[data-baseweb="popover"] *,
-ul[role="listbox"], ul[role="listbox"] *,
-[role="option"], [role="option"] *,
-[data-testid="stSelectboxVirtualDropdown"], [data-testid="stSelectboxVirtualDropdown"] * {
-    background-color: #fff !important; color: #333 !important;
-}
-div[data-baseweb="popover"] li:hover, div[data-baseweb="popover"] li:hover *,
-[role="option"]:hover, [role="option"]:hover *,
-[role="option"][aria-selected="true"], [role="option"][aria-selected="true"] * {
-    background-color: #eee !important;
-}
-
-/* ===== RINGKASAN HASIL CSV ===== */
-.sum-dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
-.sum-total { font-size: 12px; color: #777; text-align: center; margin: 10px 0 18px; }
-[data-testid="stDownloadButton"] button {
-    background: #fff !important; color: #333 !important;
-    border: 1px solid #444 !important; border-radius: 8px !important;
-}
-[data-testid="stDownloadButton"] button p { color: #333 !important; font-size: 12px !important; }
-
-/* legenda pie di kartu hasil */
-.leg-row { display: flex; justify-content: center; gap: 18px; margin-top: 18px; font-size: 12px; color: #414141; }
-.leg-item { display: flex; align-items: center; gap: 6px; }
-.leg-item .sum-dot { width: 10px; height: 10px; }
-
-/* ===== POPUP (toast) informasi: muncul di tengah atas ===== */
-[data-testid="stToastContainer"] {
-    top: 24px !important; bottom: auto !important;
-    left: 50% !important; right: auto !important;
-    transform: translateX(-50%); align-items: center;
-}
-[data-testid="stToast"], [data-testid="stToast"] * {
-    background-color: #fff !important; color: #333 !important;
-    font-family: 'Poppins', sans-serif !important; font-size: 13px;
-}
-[data-testid="stToast"] {
-    border: 1px solid #ddd !important; border-radius: 10px !important;
-    box-shadow: 0 4px 14px rgba(0,0,0,0.15) !important;
-}
-
-/* ===== INFORMASI PROSES (spinner, progress) dikecilkan ===== */
-.status-kecil { font-size: 11px; color: #777; margin: 4px 0 0 2px; }
-[data-testid="stSpinner"], [data-testid="stSpinner"] * {
-    font-size: 11px !important; color: #777 !important;
-}
-[data-testid="stSpinner"] svg, [data-testid="stSpinner"] i { width: 14px !important; height: 14px !important; }
-[data-testid="stProgress"] [role="progressbar"],
-[data-testid="stProgress"] [role="progressbar"] > div {
-    height: 5px !important; min-height: 0 !important;
-}
-</style>
-""", unsafe_allow_html=True)
+# pasang seluruh CSS dari page.html
+st.markdown(tpl("css"), unsafe_allow_html=True)
 
 
 # =========================================================
@@ -459,7 +160,7 @@ def prediksi_sentimen(teks, bahasa="id"):
 
 
 def info_kecil(slot, teks):
-    slot.markdown(f'<div class="status-kecil">{teks}</div>', unsafe_allow_html=True)
+    slot.markdown(tpl("status_kecil", teks=teks), unsafe_allow_html=True)
 
 
 def analisis_csv_cepat(df):
@@ -629,7 +330,6 @@ def pie_svg(values, colors, labels, size=284):
     )
 
 
-DATA_DIR = BASE_DIR / "data"
 KANDIDAT_DATASET = ["tripadvisor_dengan_sentimen.csv"]   # khusus diagram atas
 
 
@@ -710,17 +410,15 @@ def fmt_angka(x):
     return f"{int(x):,}".replace(",", ".")
 
 
-def pill_html(lebar, warna, teks=""):
+def pill_html(lebar, kunci, teks=""):
+    """kunci = 'positif' / 'negatif' / 'netral' (warnanya diatur class di page.html)."""
     lebar = max(0, min(100, float(lebar)))
-    label = f'<span class="pill-text">{teks}</span>' if teks else ""
-    return (
-        f'<div class="pill"><div class="pill-fill" style="width:{lebar}%;background:{warna};"></div>'
-        f'{label}</div>'
-    )
+    label = tpl("pill_text", teks=teks) if teks else ""
+    return tpl("pill", style_lebar=f'style="width:{lebar}%;"', kunci=kunci, label=label)
 
 
-def bar_html(label, lebar, teks, warna):
-    return f'<div class="dist-label">{label}</div>' + pill_html(lebar, warna, teks)
+def bar_html(label, lebar, teks, kunci):
+    return tpl("bar", label=label, pill=pill_html(lebar, kunci, teks))
 
 
 # =========================================================
@@ -729,35 +427,16 @@ def bar_html(label, lebar, teks, warna):
 
 logo = ASSET_DIR / "logo_unnssc.png"
 if logo.exists():
-    logo_html = f'<img src="data:image/png;base64,{img_base64(logo)}" alt="UINSSC">'
+    logo_html = tpl("logo_utama", b64=img_base64(logo))
 else:
-    logo_html = '<div class="logo-fallback">LOGO</div>'
+    logo_html = tpl("logo_fallback")
 
 # logo kedua (di samping logo kampus): assets/logo.png
 logo2 = ASSET_DIR / "logo.png"
 if logo2.exists():
-    logo_html += (
-        f'<img class="logo-kedua" src="data:image/png;base64,{img_base64(logo2)}" alt="Logo">'
-    )
+    logo_html += tpl("logo_kedua", b64=img_base64(logo2))
 
-PANAH_SVG = (
-    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" '
-    'stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">'
-    '<path d="M5 12h14M13 6l6 6-6 6"/></svg>'
-)
-
-st.markdown(
-    f'''
-    <div class="hdr">
-        <div class="hdr-logos">
-            {logo_html}
-            <span class="hdr-title">Review Analyzer</span>
-        </div>
-        <a class="hdr-cta" href="#analisis">Coba Sekarang {PANAH_SVG}</a>
-    </div>
-    ''',
-    unsafe_allow_html=True
-)
+tampil("header", logo_html=logo_html, panah_svg=tpl("panah_svg"))
 
 
 # =========================================================
@@ -773,29 +452,11 @@ with st.container(key="top_row"):
             col_teks, col_gambar = st.columns([378, 330])
 
             with col_teks:
-                st.markdown(
-                    '<div class="hero-dots fx">'
-                    f'<span style="background:{MERAH};"></span>'
-                    f'<span style="background:{KUNING};"></span>'
-                    f'<span style="background:{HIJAU};"></span>'
-                    '</div>'
-                    '<div class="hero-title fx">Smart <span class="hijau">Tourism</span><br>'
-                    '<span class="hijau">Review</span> Analyzer</div>'
-                    '<div class="hero-desc fx">Analisis sentimen ulasan hotel dan pariwisata<br>'
-                    'menggunakan Artificial Intelligence</div>',
-                    unsafe_allow_html=True,
-                )
-                st.markdown('<div class="fx" style="height:29px;"></div>', unsafe_allow_html=True)
+                tampil("hero_teks")
+                tampil("spacer", px=29)
                 if st.button("Mulai Analisa", key="hero_button"):
                     st.session_state.scroll_ke_analisis = True  # scroll dijalankan di akhir halaman
-                st.markdown(
-                    '<div class="stats fx">'
-                    '<div class="stat"><div class="stat-num">95%</div><div class="stat-lbl">Akurasi Model</div></div>'
-                    '<div class="stat"><div class="stat-num">&lt;3s</div><div class="stat-lbl">waktu Prediksi</div></div>'
-                    '<div class="stat"><div class="stat-num">3+</div><div class="stat-lbl">Kategori Ulasan</div></div>'
-                    '</div>',
-                    unsafe_allow_html=True,
-                )
+                tampil("hero_stats")
 
             with col_gambar:
                 with st.container(key="hero_img"):
@@ -803,10 +464,7 @@ with st.container(key="top_row"):
                     if hero.exists():
                         st.image(str(hero))
                     else:
-                        st.markdown(
-                            '<div class="hero-img-fallback">Taruh gambar di<br>assets/hero_dashboard.jpg</div>',
-                            unsafe_allow_html=True,
-                        )
+                        tampil("hero_fallback")
 
     # ---------------- DISTRIBUSI SENTIMEN ----------------
     with col_chart:
@@ -816,9 +474,9 @@ with st.container(key="top_row"):
             pie_vals = [1, 3, 2]                      # 60deg, 180deg, 120deg
             pie_labels = ["45%", "80%", "75%"]
             bars = [
-                ("Positif", 80, "80%", BIRU),
-                ("Negatif", 45, "45%", KUNING),
-                ("Netral", 75, "75%", HIJAU),
+                ("Positif", 80, "80%", "positif"),
+                ("Negatif", 45, "45%", "negatif"),
+                ("Netral", 75, "75%", "netral"),
             ]
 
             # Diagram atas KHUSUS data tripadvisor_dengan_sentimen.csv (folder data/).
@@ -838,7 +496,7 @@ with st.container(key="top_row"):
                 pie_vals = [p[k] for k in urut]
                 pie_labels = [f"{p[k]:.1f}%" for k in urut]
                 bars = [
-                    (k.capitalize(), p[k], f"{p[k]:.1f}%", WARNA[k])
+                    (k.capitalize(), p[k], f"{p[k]:.1f}%", k)
                     for k in SENTIMEN
                 ]
 
@@ -846,31 +504,19 @@ with st.container(key="top_row"):
                 pie_svg(values=pie_vals, colors=[KUNING, BIRU, HIJAU], labels=pie_labels),
                 unsafe_allow_html=True,
             )
-            st.markdown(
-                '<div class="fx" style="margin-top:22px;">' + "".join(bar_html(*b) for b in bars) + "</div>",
-                unsafe_allow_html=True,
-            )
+            tampil("bars_wrap", bars="".join(bar_html(*b) for b in bars))
             if sumber:
-                st.markdown(
-                    f'<div class="status-kecil" style="margin-top:12px;text-align:center;">{sumber}</div>',
-                    unsafe_allow_html=True,
-                )
+                tampil("chart_note", sumber=sumber)
 
 
 # =========================================================
 # JUDUL SECTION ANALISIS
 # =========================================================
 
+tampil("tentang")   # section "Tentang Sistem" (sebelum Analisis Kategori)
+
 with st.container(key="analisis_anchor"):
-    st.markdown(
-        '<div id="analisis" class="sec-head fx">'
-        '<span class="sec-pill">Coba Sekarang</span>'
-        '<div class="sec-title">Analisis Kategori<br><span class="hijau">Ulasan Anda</span></div>'
-        '<div class="sec-desc">Masukkan ulasan produk kemudian pilih bahasa dan lihat hasil analisis kategori<br>'
-        'secara real-time</div>'
-        '</div>',
-        unsafe_allow_html=True,
-    )
+    tampil("sec_head")
 
 
 # =========================================================
@@ -881,7 +527,7 @@ col_input, _spasi2, col_hasil = st.columns([809, 9, 447])
 
 with col_input:
     with st.container(key="input_card"):
-        st.markdown('<div class="small-label fx">Bahasa</div>', unsafe_allow_html=True)
+        tampil("label_bahasa")
 
         sel_col, _ = st.columns([185, 530])
         with sel_col:
@@ -891,11 +537,7 @@ with col_input:
             )
         kode_bahasa = "id" if bahasa == "Indonesia" else "en"
 
-        st.markdown(
-            '<div class="small-label fx" style="margin-top:17px;margin-bottom:9px;">'
-            'Masukkan ulasan hotel atau tempat wisata</div>',
-            unsafe_allow_html=True,
-        )
+        tampil("label_ulasan")
 
         with st.container(key="input_box"):
             ulasan = st.text_area(
@@ -908,7 +550,7 @@ with col_input:
                 label_visibility="collapsed",
             )
 
-        st.markdown("<div class='fx' style='height:18px;'></div>", unsafe_allow_html=True)
+        tampil("spacer", px=18)
         kolom_btn, _jarak, kolom_reset, kolom_pesan = st.columns([103, 8, 47, 557])
         with kolom_btn:
             tombol = st.button("Analisis Ulasan", key="analisis_button")
@@ -955,20 +597,16 @@ with col_input:
 # ---------------- KARTU HASIL ----------------
 with col_hasil:
     with st.container(key="result_card"):
-        st.markdown('<div class="result-heading fx">Hasil Analisis</div>', unsafe_allow_html=True)
+        tampil("result_heading")
 
         manual = st.session_state.hasil_manual
         csv_hasil = st.session_state.hasil_csv
 
         if manual is not None:
             s, c = manual["sentimen"], manual["confidence"]
-            st.markdown(f'<div class="result-sentiment fx">{s.capitalize()}</div>', unsafe_allow_html=True)
-            st.markdown(pill_html(c, WARNA.get(s, BIRU)), unsafe_allow_html=True)
-            st.markdown(
-                '<div class="confidence-heading fx">Tingkat Keyakinan</div>'
-                f'<div class="confidence-number fx">{c:.2f}%</div>',
-                unsafe_allow_html=True,
-            )
+            tampil("result_sentiment", sentimen=s.capitalize())
+            st.markdown(pill_html(c, s if s in WARNA else "positif"), unsafe_allow_html=True)
+            tampil("confidence", angka=f"{c:.2f}")
             if bahasa == "Indonesia":
                 with st.expander("Lihat hasil terjemahan"):
                     st.write(manual["terjemahan"])
@@ -992,17 +630,13 @@ with col_hasil:
                     unsafe_allow_html=True,
                 )
                 legenda = "".join(
-                    f'<span class="leg-item"><span class="sum-dot" style="background:{WARNA[k]};"></span>'
-                    f'{k.capitalize()}</span>'
+                    tpl("leg_item", kunci=k, nama=k.capitalize())
                     for k in SENTIMEN
                 )
                 ket = f"Total {fmt_angka(total)} ulasan" + (
                     f" &middot; {fmt_angka(gagal)} gagal" if gagal else ""
                 )
-                st.markdown(
-                    f'<div class="leg-row">{legenda}</div><div class="sum-total">{ket}</div>',
-                    unsafe_allow_html=True,
-                )
+                tampil("legenda", legenda=legenda, ket=ket)
             else:
                 st.warning("Belum ada ulasan yang berhasil dianalisis.")
             st.download_button(
@@ -1012,16 +646,12 @@ with col_hasil:
                 mime="text/csv",
             )
         else:
-            st.markdown(
-                '<div class="result-placeholder">Hasil prediksi akan tampil di sini '
-                'setelah kamu melakukan analisis.</div>',
-                unsafe_allow_html=True,
-            )
+            tampil("result_placeholder")
 
 
 # ---------------- DETAIL CSV ----------------
 if st.session_state.hasil_csv is not None:
-    st.markdown("<div style='height:30px;'></div>", unsafe_allow_html=True)
+    tampil("spacer", px=30)
     st.subheader("Detail Hasil Analisis")
     st.dataframe(st.session_state.hasil_csv, use_container_width=True, hide_index=True)
 
@@ -1032,14 +662,4 @@ if st.session_state.hasil_csv is not None:
 
 if st.session_state.scroll_ke_analisis:
     st.session_state.scroll_ke_analisis = None
-    components.html(
-        """
-        <script>
-        setTimeout(function () {
-            const el = window.parent.document.querySelector('.st-key-analisis_anchor');
-            if (el) { el.scrollIntoView({behavior: 'smooth', block: 'start'}); }
-        }, 150);
-        </script>
-        """,
-        height=0,
-    )
+    components.html(tpl("scroll_js"), height=0)
