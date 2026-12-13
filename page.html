@@ -58,7 +58,7 @@ html { scroll-behavior: smooth; }
 }
 .hdr-logos {
     position: absolute;
-    left: calc(50vw - 603px);
+    left: max(16px, calc(50vw - 603px));
     top: 0;
     height: 72px;
     display: flex;
@@ -77,7 +77,7 @@ html { scroll-behavior: smooth; }
 }
 .hdr-cta {
     position: absolute;
-    right: calc(50vw - 581px);
+    right: max(16px, calc(50vw - 581px));
     top: 20px;
     height: 32px;
     padding: 0 13px;
@@ -402,6 +402,73 @@ div[data-baseweb="popover"] li:hover, div[data-baseweb="popover"] li:hover *,
 @media (max-width: 800px) {
     .tentang-grid { grid-template-columns: 1fr; }
 }
+
+/* =========================================================
+   TAMPILAN HP (layar <= 640px, sama dengan batas Streamlit
+   menumpuk kolom jadi satu baris ke bawah)
+   ========================================================= */
+@media (max-width: 640px) {
+    .block-container { padding: 0 16px 60px 16px !important; }
+
+    /* header */
+    .hdr { height: 60px; margin-bottom: 28px; }
+    .hdr-logos { height: 60px; gap: 10px; left: 16px; }
+    .hdr-logos img { height: 34px; }
+    .hdr-logos img.logo-kedua { height: 30px; }
+    .hdr-title { font-size: 15px; margin-left: 0; }
+    .hdr-cta { right: 16px; top: 15px; height: 30px; padding: 0 10px; gap: 5px; font-size: 11px; }
+
+    /* judul besar */
+    .hero-title, .sec-title { font-size: 28px; line-height: 40px; }
+    .hero-desc br, .sec-desc br, .tentang-main-desc br { display: none; }
+
+    /* hero */
+    .st-key-top_row { padding: 0; }
+    .st-key-hero_card { padding: 24px 18px 28px 18px; min-height: 0; border-radius: 22px; }
+    .hero-dots { gap: 14px; }
+    .hero-dots span { width: 20px; height: 20px; }
+    .stats { gap: 22px; margin-top: 28px; flex-wrap: wrap; }
+    .stat-num { font-size: 24px; line-height: 32px; }
+    .st-key-hero_img { margin-top: 22px; }
+    .st-key-hero_card [data-testid="stImage"] { width: 100%; }
+    .st-key-hero_card [data-testid="stImage"] img { width: 100% !important; height: auto; max-height: 280px; }
+    .hero-img-fallback { width: 100%; height: 220px; }
+
+    /* distribusi */
+    .st-key-chart_col { margin-top: 28px; }
+    .st-key-chart_col svg[style*="margin:0 auto"],
+    .st-key-result_card svg[style*="margin:0 auto"] { max-width: 100%; height: auto; }
+
+    /* tentang sistem */
+    .tentang { margin-top: 56px; }
+    .tentang-grid { gap: 16px; margin-top: 24px; }
+    .tentang-main { padding: 32px 20px; }
+    .tentang-icon { width: 72px; height: 72px; }
+    .tentang-item { padding: 16px; gap: 12px; }
+
+    /* section analisis */
+    .sec-head { margin-top: 40px; }
+    .st-key-input_card { padding: 18px 16px 28px 16px; min-height: 0; border-radius: 22px; }
+    [class*="st-key-file_csv"] { left: 50%; }
+
+    /* tombol Analisis + Reset tetap sebaris */
+    [data-testid="stHorizontalBlock"]:has(.st-key-analisis_button):not(:has([data-testid="stHorizontalBlock"])) {
+        flex-wrap: nowrap !important; gap: 8px !important;
+    }
+    [data-testid="stHorizontalBlock"]:has(.st-key-analisis_button):not(:has([data-testid="stHorizontalBlock"])) > [data-testid="stColumn"] {
+        min-width: 0 !important; flex: 0 0 auto !important; width: auto !important;
+    }
+    .st-key-analisis_button button { width: 130px; height: 38px; }
+    .st-key-reset_button button { width: 64px; height: 38px; }
+    .st-key-analisis_button button p, .st-key-reset_button button p { font-size: 12px !important; }
+
+    /* kartu hasil */
+    .st-key-result_card { padding: 22px 16px 28px 16px; min-height: 0; margin-top: 20px; border-radius: 22px; }
+    .result-heading { font-size: 24px; line-height: 36px; margin-bottom: 18px; }
+    .confidence-heading { font-size: 20px; line-height: 30px; margin-top: 32px; }
+    .confidence-number { font-size: 32px; line-height: 48px; margin-top: 8px; }
+    .result-placeholder { padding-top: 24px; padding-bottom: 12px; }
+}
 </style>
 </head>
 
@@ -555,7 +622,7 @@ div[data-baseweb="popover"] li:hover, div[data-baseweb="popover"] li:hover *,
                     </div>
                     <div>
                         <div class="tentang-item-title">Akurasi Tinggi</div>
-                        <div class="tentang-item-desc">Dengan akurasi sekitar 81.53%, sistem dapat diandalkan untuk menganalisis sentimen ulasan hotel, tempat wisata dan lainnya.</div>
+                        <div class="tentang-item-desc">Dengan akurasi sekitar 81.53%, sistem dapat diandalkan untuk menganalisis sentimen ulasan hotel dan tempat wisata.</div>
                     </div>
                 </div>
             </div>
